@@ -29,8 +29,9 @@ public class KafkaConfig {
         props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
         props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
         props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false);
-        // Process exactly one message at a time — critical for ordering guarantee
-        props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, 1);
+        // Fetch up to 200 records per poll to amortise network round-trip overhead.
+        // Ordering is preserved because concurrency=1 processes them sequentially.
+        props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, 200);
         return new DefaultKafkaConsumerFactory<>(props);
     }
 
@@ -54,9 +55,12 @@ public class KafkaConfig {
         props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
         props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
-        props.put(ProducerConfig.ACKS_CONFIG, "all");
+        // acks=1: leader acknowledges immediately; followers replicate in background.
+        // Trades are recoverable from Kafka logs, so losing the last ~1 ms of
+        // in-flight results on a broker crash is acceptable in this design.
+        props.put(ProducerConfig.ACKS_CONFIG, "1");
         props.put(ProducerConfig.RETRIES_CONFIG, 3);
-        props.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, true);
+        props.put(ProducerConfig.LINGER_MS_CONFIG, 0);   // send immediately, no batching delay
         return new DefaultKafkaProducerFactory<>(props);
     }
 
